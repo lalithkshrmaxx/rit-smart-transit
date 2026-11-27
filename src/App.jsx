@@ -1,26 +1,16 @@
-import { useState } from 'react';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import RoleSelector from './components/RoleSelector';
 import StudentPortal from './components/StudentPortal';
 import DriverPortal from './components/DriverPortal';
 import AdminDashboard from './components/AdminDashboard';
 
-export default function App() {
-  const [role, setRole] = useState(null);
-
-  if (!role) return <RoleSelector onSelect={setRole} />;
-
-  const roleTitles = {
-    student: 'Student Transit Hub',
-    driver: 'Driver & Bus In-Charge Control',
-    admin: 'Command & Dispatch Center'
-  };
-
+function NavigationLayout({ children, title }) {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 selection:bg-blue-600 selection:text-white">
-      {/* Top Navigation Header - Minimalist White & Blue */}
+      {/* Top Navigation Header */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 md:px-8 py-3.5 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-700 to-blue-500 flex items-center justify-center font-black text-white text-lg shadow-md shadow-blue-500/20 font-display">
+        <Link to="/" className="flex items-center gap-3.5 group">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-700 to-blue-500 flex items-center justify-center font-black text-white text-lg shadow-md shadow-blue-500/20 font-display group-hover:scale-105 transition-transform">
             RIT
           </div>
           <div>
@@ -33,10 +23,10 @@ export default function App() {
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium">
-              {roleTitles[role]}
+              {title}
             </p>
           </div>
-        </div>
+        </Link>
 
         <div className="flex items-center gap-3">
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
@@ -44,21 +34,54 @@ export default function App() {
             RTDB Connected
           </div>
 
-          <button
-            onClick={() => setRole(null)}
+          <Link
+            to="/"
             className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wide bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 hover:border-slate-300 transition-all active:scale-95 shadow-sm"
           >
-            <span>⇄</span> Switch Role
-          </button>
+            <span>⇄</span> Switch Portal
+          </Link>
         </div>
       </header>
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col overflow-hidden relative">
-        {role === 'student' && <StudentPortal />}
-        {role === 'driver'  && <DriverPortal />}
-        {role === 'admin'   && <AdminDashboard />}
+        {children}
       </main>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<RoleSelector />} />
+        <Route
+          path="/student"
+          element={
+            <NavigationLayout title="Student Transit Hub">
+              <StudentPortal />
+            </NavigationLayout>
+          }
+        />
+        <Route
+          path="/driver"
+          element={
+            <NavigationLayout title="Driver & Bus In-Charge Control">
+              <DriverPortal />
+            </NavigationLayout>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <NavigationLayout title="Command & Dispatch Center">
+              <AdminDashboard />
+            </NavigationLayout>
+          }
+        />
+        <Route path="*" element={<RoleSelector />} />
+      </Routes>
+    </BrowserRouter>
   );
 }

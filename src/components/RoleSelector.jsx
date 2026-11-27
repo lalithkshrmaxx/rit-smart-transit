@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 const roles = [
   {
     key: 'student',
@@ -68,9 +70,9 @@ export default function RoleSelector({ onSelect }) {
         {/* Role Cards Grid */}
         <div className="grid md:grid-cols-3 gap-6 w-full text-left">
           {roles.map((r) => (
-            <button
+            <Link
               key={r.key}
-              onClick={() => onSelect(r.key)}
+              to={`/${r.key}`}
               className="group relative p-7 rounded-2xl bg-white border border-slate-200 hover:border-blue-400 transition-all duration-300 flex flex-col justify-between hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-blue-500/10 active:scale-[0.98]"
             >
               <div>
@@ -95,7 +97,7 @@ export default function RoleSelector({ onSelect }) {
                 <span>Enter Portal</span>
                 <span className="text-base group-hover:translate-x-1.5 transition-transform">→</span>
               </div>
-            </button>
+            </Link>
           ))}
         </div>
 
