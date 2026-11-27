@@ -1,0 +1,6 @@
+{
+  "appId": "com.rit.smarttransit",
+  "appName": "RIT Smart Transit",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
