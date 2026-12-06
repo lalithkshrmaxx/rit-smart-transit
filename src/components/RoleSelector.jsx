@@ -61,13 +61,14 @@ const roles = [
 ];
 
 export default function RoleSelector() {
-  const heroStageWrapperRef = useRef(null);
+  const pageWrapperRef = useRef(null);
   const stageRef = useRef(null);
   const portalsRef = useRef(null);
   const canvasRef = useRef(null);
   const imagesRef = useRef([]);
   const currentFrameRef = useRef(1);
   const animFrameId = useRef(null);
+  const mobileTriggerRef = useRef(null);
   const lastWidthRef = useRef(typeof window !== 'undefined' ? window.innerWidth : 0);
 
   const getFrameUrl = (index) => {
@@ -208,12 +209,13 @@ export default function RoleSelector() {
 
     // 3. Responsive GSAP ScrollTrigger setup via matchMedia
     // - Desktop (>=768px): full-screen stage pin below Hero Header
-    // - Mobile (<768px): unified Hero + zoomed Canvas container pinned over snappy 125% scroll
+    // - Mobile (<768px): pins the unified page wrapper starting flush at top=0 so there is ZERO
+    //   empty space at the top of the page and ZERO blank void above Direct Access Portals
     const mm = gsap.matchMedia();
 
     const setupTrigger = (triggerEl, endDistance, scrubAmount, completionThreshold) => {
-      if (!triggerEl) return;
-      ScrollTrigger.create({
+      if (!triggerEl) return null;
+      return ScrollTrigger.create({
         trigger: triggerEl,
         start: 'top top',
         end: endDistance,
@@ -236,11 +238,12 @@ export default function RoleSelector() {
     };
 
     mm.add('(min-width: 768px)', () => {
+      mobileTriggerRef.current = null;
       setupTrigger(stageRef.current, '+=380%', 0.5, 0.86);
     });
 
     mm.add('(max-width: 767px)', () => {
-      setupTrigger(heroStageWrapperRef.current, '+=125%', 0.35, 0.86);
+      mobileTriggerRef.current = setupTrigger(pageWrapperRef.current, '+=115%', 0.35, 0.88);
     });
 
     const handleResize = () => {
@@ -257,92 +260,95 @@ export default function RoleSelector() {
       isCancelled = true;
       window.removeEventListener('resize', handleResize);
       if (animFrameId.current) cancelAnimationFrame(animFrameId.current);
+      mobileTriggerRef.current = null;
       mm.revert();
     };
   }, [requestRender]);
 
   const scrollToPortals = () => {
-    portalsRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (window.innerWidth < 768 && mobileTriggerRef.current && portalsRef.current) {
+      const targetY = mobileTriggerRef.current.end + portalsRef.current.offsetTop - 12;
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+    } else {
+      portalsRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A] selection:bg-[#0284C7] selection:text-white flex flex-col">
-      {/* Unified Wrapper: Mobile pins Hero + enlarged Canvas smoothly together; Desktop pins Stage full-screen */}
-      <div
-        ref={heroStageWrapperRef}
-        className="min-h-[100svh] md:min-h-0 flex flex-col justify-center md:block bg-white relative"
-      >
-        {/* 1. Hero Header Section */}
-        <section className="pt-6 pb-2 px-4 md:pt-14 md:pb-8 md:px-8 text-center flex flex-col items-center bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white relative z-10">
-          {/* Header Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 md:px-4 md:py-1.5 rounded-full bg-blue-50 border border-[#BAE6FD] mb-3 md:mb-6 shadow-xs">
-            <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#0284C7] animate-ping"></span>
-            <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#0369A1] font-display">
-              Rajalakshmi Institute of Technology
-            </span>
-          </div>
-
-          {/* Brand Headline */}
-          <h1 className="text-[1.85rem] leading-[1.12] sm:text-4xl md:text-6xl font-black text-[#0F172A] tracking-tight font-display mb-2.5 md:mb-4">
-            Next-Gen Campus <br />
-            <span className="bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#38BDF8] bg-clip-text text-transparent">
-              Smart Transit Network
-            </span>
-          </h1>
-
-          <p className="text-[#475569] text-xs sm:text-sm md:text-base max-w-xl mb-1 md:mb-6 font-medium leading-relaxed">
-            Real-time GPS bus radar, automated arrival notifications, live speedometers, and fleet management for all official RIT transit corridors.
-          </p>
-
-          {/* Desktop Scroll Guide Pill */}
-          <div className="hidden md:inline-flex items-center gap-2 text-xs font-bold text-[#0369A1] bg-white border border-[#BAE6FD] px-4 py-2 rounded-full shadow-xs">
-            <span className="animate-bounce">↓</span>
-            <span>Scroll down to experience the journey</span>
-          </div>
-        </section>
-
-        {/* 2. Clean GSAP ScrollTrigger Canvas Stage */}
-        <section
-          ref={stageRef}
-          className="w-full md:h-screen bg-white flex flex-col items-center justify-center relative overflow-hidden py-2 md:py-0"
-        >
-          <div className="w-full aspect-[1460/855] md:aspect-auto md:h-full md:max-w-6xl mx-auto flex items-center justify-center px-0 md:p-6">
-            <canvas
-              ref={canvasRef}
-              className="w-full h-full block touch-pan-y"
-              style={{ maxWidth: '100%', maxHeight: '100%' }}
-            />
-          </div>
-        </section>
-
-        {/* Mobile Bottom Cue & Quick Portal Jump */}
-        <div className="md:hidden px-5 pt-4 pb-6 bg-white flex flex-col items-center gap-3 text-center">
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0369A1] bg-[#F8FAFC] border border-[#BAE6FD] px-4 py-2 rounded-full shadow-xs">
-            <span className="animate-bounce">↓</span>
-            <span>Scroll to watch the journey</span>
-          </div>
-          <button
-            type="button"
-            onClick={scrollToPortals}
-            className="text-[11px] font-bold text-[#475569] hover:text-[#0284C7] underline underline-offset-4 transition-colors"
-          >
-            Jump directly to Portals
-          </button>
+    <div
+      ref={pageWrapperRef}
+      className="relative min-h-screen bg-white text-[#0F172A] selection:bg-[#0284C7] selection:text-white flex flex-col"
+    >
+      {/* 1. Hero Header Section - Starts flush at top on both mobile and desktop */}
+      <section className="pt-5 pb-2 px-4 md:pt-14 md:pb-8 md:px-8 text-center flex flex-col items-center bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white relative z-10">
+        {/* Header Pill Badge */}
+        <div className="inline-flex items-center gap-2 px-3.5 py-1 md:px-4 md:py-1.5 rounded-full bg-blue-50 border border-[#BAE6FD] mb-3 md:mb-6 shadow-xs">
+          <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#0284C7] animate-ping"></span>
+          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#0369A1] font-display">
+            Rajalakshmi Institute of Technology
+          </span>
         </div>
+
+        {/* Brand Headline */}
+        <h1 className="text-[1.85rem] leading-[1.12] sm:text-4xl md:text-6xl font-black text-[#0F172A] tracking-tight font-display mb-2.5 md:mb-4">
+          Next-Gen Campus <br />
+          <span className="bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#38BDF8] bg-clip-text text-transparent">
+            Smart Transit Network
+          </span>
+        </h1>
+
+        <p className="text-[#475569] text-xs sm:text-sm md:text-base max-w-xl mb-1 md:mb-6 font-medium leading-relaxed">
+          Real-time GPS bus radar, automated arrival notifications, live speedometers, and fleet management for all official RIT transit corridors.
+        </p>
+
+        {/* Desktop Scroll Guide Pill */}
+        <div className="hidden md:inline-flex items-center gap-2 text-xs font-bold text-[#0369A1] bg-white border border-[#BAE6FD] px-4 py-2 rounded-full shadow-xs">
+          <span className="animate-bounce">↓</span>
+          <span>Scroll down to experience the journey</span>
+        </div>
+      </section>
+
+      {/* 2. Clean GSAP ScrollTrigger Canvas Stage */}
+      <section
+        ref={stageRef}
+        className="w-full md:h-screen bg-white flex flex-col items-center justify-center relative overflow-hidden pt-1 pb-2 md:py-0"
+      >
+        <div className="w-full aspect-[1460/855] md:aspect-auto md:h-full md:max-w-6xl mx-auto flex items-center justify-center px-0 md:p-6">
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full block touch-pan-y"
+            style={{ maxWidth: '100%', maxHeight: '100%' }}
+          />
+        </div>
+      </section>
+
+      {/* Mobile Compact Scroll Cue */}
+      <div className="md:hidden px-5 pt-2 pb-4 bg-white flex items-center justify-center gap-3 text-center">
+        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0369A1] bg-[#F8FAFC] border border-[#BAE6FD] px-3.5 py-1.5 rounded-full shadow-xs">
+          <span className="animate-bounce">↓</span>
+          <span>Scroll to watch chase</span>
+        </div>
+        <button
+          type="button"
+          onClick={scrollToPortals}
+          className="text-xs font-bold text-[#475569] hover:text-[#0284C7] underline underline-offset-4 transition-colors"
+        >
+          Jump to Portals
+        </button>
       </div>
 
-      {/* 3. Portals Section (Transitions seamlessly after animation concludes) */}
+      {/* 3. Portals Section - Flows immediately after mobile cue with zero blank gap */}
       <section
         ref={portalsRef}
         id="portals-section"
-        className="py-12 md:py-24 px-4 md:px-8 bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] relative z-20"
+        className="pt-4 pb-14 md:py-24 px-4 md:px-8 bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] relative z-20"
       >
         <div className="max-w-5xl mx-auto flex flex-col items-center">
-          <div className="text-center mb-10 md:mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#0369A1] bg-sky-50 px-3.5 py-1.5 rounded-full border border-[#BAE6FD]">
               Direct Access Portals
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#0F172A] font-display mt-4">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#0F172A] font-display mt-3 md:mt-4">
               Select Your Transit Portal
             </h2>
             <p className="text-xs sm:text-sm text-[#475569] mt-2 max-w-lg mx-auto">
