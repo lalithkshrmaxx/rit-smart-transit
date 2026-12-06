@@ -7,9 +7,18 @@ gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const TOTAL_FRAMES = 132;
-// Crop 10px off the top and bottom to completely eliminate video letterbox black lines and subpixel bleed
+// Desktop crops 10px top/bottom to eliminate letterbox black lines and subpixel bleed
 const CROP_TOP = 10;
 const CROP_BOTTOM = 10;
+
+// Mobile action-crop removes only empty left sidewalk/fence (boy minX across all frames is 500)
+// and empty white top sky, zooming characters & bus +32% bigger on narrow portrait screens
+const MOBILE_CROP = {
+  sx: 460,
+  sy: 210,
+  sw: 1460, // 1920 - 460 (keeps 100% of boy & 100% of bus)
+  sh: 855,  // 1065 - 210 (keeps streetlights, characters, and road curb)
+};
 
 const roles = [
   {
@@ -66,7 +75,7 @@ export default function RoleSelector() {
     return `${import.meta.env.BASE_URL}frames/ezgif-frame-${padded}.png`;
   };
 
-  // High-DPI proportional canvas rendering with edge artifact crop & nearest-frame fallback
+  // High-DPI proportional canvas rendering with mobile action framing & nearest-frame fallback
   const renderFrame = useCallback((frameIndex) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -90,7 +99,6 @@ export default function RoleSelector() {
 
     let img = imagesRef.current[frameIndex];
     if (!img || !img.complete || img.naturalWidth === 0) {
-      // Fallback to nearest loaded frame so mobile networks never snap back to frame 1 mid-scroll
       for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
         const prev = imagesRef.current[frameIndex - offset];
         if (prev && prev.complete && prev.naturalWidth > 0) {
@@ -106,9 +114,14 @@ export default function RoleSelector() {
     }
 
     if (img && img.complete && img.naturalWidth > 0) {
-      const sourceY = CROP_TOP;
-      const sourceWidth = img.naturalWidth;
-      const sourceHeight = Math.max(1, img.naturalHeight - (CROP_TOP + CROP_BOTTOM));
+      const isMobile = window.innerWidth < 768;
+
+      const sourceX = isMobile ? MOBILE_CROP.sx : 0;
+      const sourceY = isMobile ? MOBILE_CROP.sy : CROP_TOP;
+      const sourceWidth = isMobile ? MOBILE_CROP.sw : img.naturalWidth;
+      const sourceHeight = isMobile
+        ? MOBILE_CROP.sh
+        : Math.max(1, img.naturalHeight - (CROP_TOP + CROP_BOTTOM));
 
       const imgAspect = sourceWidth / sourceHeight;
       const canvasAspect = rect.width / rect.height;
@@ -128,7 +141,7 @@ export default function RoleSelector() {
 
       ctx.drawImage(
         img,
-        0,
+        sourceX,
         sourceY,
         sourceWidth,
         sourceHeight,
@@ -161,19 +174,27 @@ export default function RoleSelector() {
       requestRender(1);
     };
 
-    // 2. Preload remaining PNG frames cleanly in small concurrent batches so early frames finish first on mobile
-    let nextIndex = 2;
+    // 2. Two-pass priority queue: load every 4th keyframe first so full timeline is responsive
+    // quickly on mobile connections, then backfill all intermediate frames for 60fps smoothness
+    const frameQueue = [];
+    for (let i = 5; i <= TOTAL_FRAMES; i += 4) frameQueue.push(i);
+    if (!frameQueue.includes(TOTAL_FRAMES)) frameQueue.push(TOTAL_FRAMES);
+    for (let i = 2; i <= TOTAL_FRAMES; i++) {
+      if ((i - 1) % 4 !== 0 && i !== TOTAL_FRAMES) frameQueue.push(i);
+    }
+
+    let queuePos = 0;
     const CONCURRENCY = 6;
     const loadNext = () => {
-      if (isCancelled || nextIndex > TOTAL_FRAMES) return;
-      const index = nextIndex++;
+      if (isCancelled || queuePos >= frameQueue.length) return;
+      const index = frameQueue[queuePos++];
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
         if (isCancelled) return;
         imagesRef.current[index] = img;
-        if (index === currentFrameRef.current) {
-          requestRender(index);
+        if (Math.abs(index - currentFrameRef.current) <= 2) {
+          requestRender(currentFrameRef.current);
         }
         loadNext();
       };
@@ -186,8 +207,8 @@ export default function RoleSelector() {
     }
 
     // 3. Responsive GSAP ScrollTrigger setup via matchMedia
-    // - Desktop (>=768px): keeps the full-screen stage pin below the hero header
-    // - Mobile (<768px): pins the unified Hero + Canvas container together so there's zero dead white void
+    // - Desktop (>=768px): full-screen stage pin below Hero Header
+    // - Mobile (<768px): unified Hero + zoomed Canvas container pinned over snappy 125% scroll
     const mm = gsap.matchMedia();
 
     const setupTrigger = (triggerEl, endDistance, scrubAmount, completionThreshold) => {
@@ -219,12 +240,11 @@ export default function RoleSelector() {
     });
 
     mm.add('(max-width: 767px)', () => {
-      setupTrigger(heroStageWrapperRef.current, '+=190%', 0.45, 0.88);
+      setupTrigger(heroStageWrapperRef.current, '+=125%', 0.35, 0.86);
     });
 
     const handleResize = () => {
       requestRender(currentFrameRef.current);
-      // Only refresh ScrollTrigger when horizontal width changes (ignores mobile address bar height collapse)
       if (window.innerWidth !== lastWidthRef.current) {
         lastWidthRef.current = window.innerWidth;
         ScrollTrigger.refresh();
@@ -247,15 +267,15 @@ export default function RoleSelector() {
 
   return (
     <div className="min-h-screen bg-white text-[#0F172A] selection:bg-[#0284C7] selection:text-white flex flex-col">
-      {/* Unified Wrapper: On Mobile (<768px), Hero + Canvas pin together as one seamless full-screen story. On Desktop, Stage pins full-screen below Hero. */}
+      {/* Unified Wrapper: Mobile pins Hero + enlarged Canvas smoothly together; Desktop pins Stage full-screen */}
       <div
         ref={heroStageWrapperRef}
-        className="min-h-[100svh] md:min-h-0 flex flex-col justify-between md:block bg-white relative"
+        className="min-h-[100svh] md:min-h-0 flex flex-col justify-center md:block bg-white relative"
       >
         {/* 1. Hero Header Section */}
-        <section className="pt-7 pb-3 px-5 md:pt-14 md:pb-8 md:px-8 text-center flex flex-col items-center bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white relative z-10">
+        <section className="pt-6 pb-2 px-4 md:pt-14 md:pb-8 md:px-8 text-center flex flex-col items-center bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-white relative z-10">
           {/* Header Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 md:px-4 md:py-1.5 rounded-full bg-blue-50 border border-[#BAE6FD] mb-4 md:mb-6 shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 md:px-4 md:py-1.5 rounded-full bg-blue-50 border border-[#BAE6FD] mb-3 md:mb-6 shadow-xs">
             <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-[#0284C7] animate-ping"></span>
             <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#0369A1] font-display">
               Rajalakshmi Institute of Technology
@@ -263,14 +283,14 @@ export default function RoleSelector() {
           </div>
 
           {/* Brand Headline */}
-          <h1 className="text-[2rem] leading-[1.12] sm:text-4xl md:text-6xl font-black text-[#0F172A] tracking-tight font-display mb-3 md:mb-4">
+          <h1 className="text-[1.85rem] leading-[1.12] sm:text-4xl md:text-6xl font-black text-[#0F172A] tracking-tight font-display mb-2.5 md:mb-4">
             Next-Gen Campus <br />
             <span className="bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#38BDF8] bg-clip-text text-transparent">
               Smart Transit Network
             </span>
           </h1>
 
-          <p className="text-[#475569] text-xs sm:text-sm md:text-base max-w-xl mb-2 md:mb-6 font-medium leading-relaxed">
+          <p className="text-[#475569] text-xs sm:text-sm md:text-base max-w-xl mb-1 md:mb-6 font-medium leading-relaxed">
             Real-time GPS bus radar, automated arrival notifications, live speedometers, and fleet management for all official RIT transit corridors.
           </p>
 
@@ -284,9 +304,9 @@ export default function RoleSelector() {
         {/* 2. Clean GSAP ScrollTrigger Canvas Stage */}
         <section
           ref={stageRef}
-          className="w-full md:h-screen bg-white flex flex-col items-center justify-center relative overflow-hidden"
+          className="w-full md:h-screen bg-white flex flex-col items-center justify-center relative overflow-hidden py-2 md:py-0"
         >
-          <div className="w-full aspect-[1920/1060] md:aspect-auto md:h-full md:max-w-6xl mx-auto flex items-center justify-center px-0 md:p-6">
+          <div className="w-full aspect-[1460/855] md:aspect-auto md:h-full md:max-w-6xl mx-auto flex items-center justify-center px-0 md:p-6">
             <canvas
               ref={canvasRef}
               className="w-full h-full block touch-pan-y"
@@ -295,9 +315,9 @@ export default function RoleSelector() {
           </div>
         </section>
 
-        {/* Mobile Bottom Cue & Quick Portal Jump (Fills mobile screen harmoniously without touching the canvas) */}
-        <div className="md:hidden px-5 pt-3 pb-7 bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF]/60 flex flex-col items-center gap-3 text-center">
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0369A1] bg-white border border-[#BAE6FD] px-4 py-2 rounded-full shadow-xs">
+        {/* Mobile Bottom Cue & Quick Portal Jump */}
+        <div className="md:hidden px-5 pt-4 pb-6 bg-white flex flex-col items-center gap-3 text-center">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-[#0369A1] bg-[#F8FAFC] border border-[#BAE6FD] px-4 py-2 rounded-full shadow-xs">
             <span className="animate-bounce">↓</span>
             <span>Scroll to watch the journey</span>
           </div>
@@ -315,7 +335,7 @@ export default function RoleSelector() {
       <section
         ref={portalsRef}
         id="portals-section"
-        className="py-14 md:py-24 px-4 md:px-8 bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] relative z-20"
+        className="py-12 md:py-24 px-4 md:px-8 bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] relative z-20"
       >
         <div className="max-w-5xl mx-auto flex flex-col items-center">
           <div className="text-center mb-10 md:mb-12">
